@@ -1,0 +1,674 @@
+<html>
+<head>
+<title>
+XP - Extended Performer Classes
+</title>
+<link rev="made" href="mailto:pape@evl.uic.edu">
+</head>
+
+<body>
+<h1> XP - Extended Performer Classes </h1>
+
+The XP system, originally designed for the Megabook project, is based on a 
+what is meant to be a fancy / flexible scene description format,
+combined with a class system that adds new, common features to scene
+graph nodes.
+The scene text file is intended to describe the actual Performer
+scene graph, hierarchically grouping the different
+elements.
+Each element in the scene file corresponds to a node of some XP class.
+The xpWorld class (a subclass of pfScene - i.e. the root node)
+handles most of the basic parsing of the file;
+individual nodes parse their attribute values in a standardized
+manner.
+<p>
+
+A simple example of the format is the following:
+<pre>
+light(color="1 0 0",pos="-1 0 1")
+
+Transform (translate="5 3 3",rotate="30 0 -45",name="transformer")
+	{
+	Object (file="button.pfb",name="clicker")
+	WandTrigger(sphere="0 0 0  2",
+		button1message="switcher,toggle",button2message="switcher,on",
+		name="Trigger")
+	}
+
+Transform (translate="0 10 0")
+	{
+	Switch (name=switcher)
+		{
+		Object (file=page01.pfb)
+		}
+	}
+</pre>
+
+Each node is specified by its
+type name (e.g. <i>Transform</i>) followed by a list of attribute values
+in parentheses (e.g. <i>(translate="5 3 3", name="transformer")</i> ).
+Even if no attributes are given, the open/close parentheses are required.
+For simplicity, all XP node classes are groups;
+a node can be followed by a pair of
+braces ( <i>{}</i> ) containing other nodes; these nodes are then children
+of the first node.  In the above example, the first <i>Transform</i> is the
+parent of the <i>Object</i> and <i>WandTrigger</i> which follow it.
+
+
+
+<h2> Messages </h2>
+
+The XP class system provides for sending messages between nodes, as a way
+to implement many basic interactions (generally using Trigger nodes).
+All node classes accept character string messages via the <i>message()</i>
+member function; different classes have different messages that they recognize.
+In the simple example above, the WandTrigger sends the messages "toggle" and
+"on" to the node named "switcher"; these messages are recognized by the
+xpSwitch class and change the switch's state.
+<p>
+Triggers are able to send messages to any named node within the same scene file.
+They generate messages whenever certain events occur, such as the user entering
+an area, or a button being pressed while the wand is within the trigger's area.
+
+
+<a name="SCRIPT">
+<h2> Script </h2>
+
+Some changes that must be made to the world are global in nature, and cannot
+be done by sending messages to ordinary nodes within a scene file.  To handle
+these cases, there is a "Script" node, which is created by the xpWorld node.
+The special name "%script" is used to refer to this node, such as in specifying
+the destination of a trigger's messages.
+The Script node reads a text file which contains a list of messages that it will
+accept, and commands that it should execute when it receives those messages.
+An example script:
+<pre>
+BEGIN
+	SceneOn		Scene1
+	SceneOff        Scene2
+	NavSpeed        10
+	Sky             .1 .1 .5
+	Clip            .1 100
+	Cull            1
+	Fog             off
+
+CutToScene2
+	SceneOff	Scene1
+	SceneOn		Scene2
+	Teleport	300 500 0  45
+	NavSpeed	20
+	Sky		0 0 0
+	Clip		1 1000
+	Fog             .5 .5 1   0 9000
+</pre>
+The messages defined by the above script are "BEGIN" and "CutToScene2".  Lines
+following a message name which begin with a tab are commands which are associated
+with that message.  A non-empty line not beginning with a tab starts a new message
+definition.
+<p>
+The message "BEGIN" is automatically sent to the Script on startup, in the
+generic XP program.
+<p>
+The commands which may be included in a script are:
+<ul>
+<li><b>SceneOn</b> - Turns on a Scene node; the argument is the name of the scene.
+		The script will search the entire scene graph for a node with the given
+		name.
+<li><b>SceneOff</b> - Turns off a Scene node; the argument is the name of the scene.
+<li><b>FadeIn</b> - Turns on a Scene node; the argument is the name of the scene.
+		The rendering of the scene will be faded in over the course of four
+		frames, via multi-sample masking (this feature only works on Infinite
+		Reality and Reality Engine systems).  In combination with FadeOut,
+		this allows dissolving between scenes.
+<li><b>FadeOut</b> - Turns off a Scene node, fading its rendering out over four frames;
+		the argument is the name of the scene.
+<li><b>NavSpeed</b> - Sets the speed of navigation.  The argument is the speed in
+		feet per second.
+<li><b>Teleport</b> - Teleports the user to a new location.  The arguments are the
+		X, Y, Z coordinates to jump to, and an optional heading to turn the
+		CAVE to.
+<li><b>FollowPath</b> - Causes the navigation to follow a predefined path; while following
+		the path, normal wand-based navigation is disabled.  The arguments are
+		the name of the path file, the time (in seconds) it should take to follow the path,
+		and (optionally) the amount of time to take "easing in" to the path
+		(rather than just jumping immediately to the first point).  The path
+		file is a text file containing a list of X/Y/Z positions, one per line;
+		the navigation will follow a smooth spline between these points.
+<li><b>FollowHeadPath</b> - Similar to <b>FollowPath</b>, except that the navigation will
+		make the user's head, rather than the center of
+		the CAVE, follow the given path.
+<li><b>Fly</b> - Enables or disables flying.  The argument can be "on" or "off".
+<li><b>Collide</b> - Enables or disables collision detection.  The argument can be "on" or "off".
+<li><b>Sky</b> - Sets the background (sky) color.  The arguments are the red, green, and
+		blue values (floating point values ranging from 0 to 1).
+<li><b>Clip</b> - Sets the clipping plane values.  The arguments are the near and far
+		clipping distances.
+<li><b>Cull</b> - Enables or disables backface culling.  If the argument is "on", culling
+		is enabled; if "off", it is disabled.
+<li><b>Fog</b> - Enables or disables fog.  If the argument is "off", fog is disabled.
+		Otherwise, the arguments are the R/G/B colors and the begin
+		and end distances for the fog (linear fog is used).
+<li><b>Reset</b> - Resets a scene.  The argument is the name of the scene to reset.
+		xpWorld::resetTree() is used to reset everything in the scene.
+<li><b>ResetWorld</b> - Resets the entire world (reset() is called for every xpNode
+		in the scene graph).
+</ul>
+
+
+<h2> xpNode classes </h2>
+
+The new design involves defining a standard, basic interface for each of the
+XP node classes.  This requires a bit of multiple-inheritance, in order
+for the nodes to be both Performer nodes (e.g. <i>pfDCS</i>) and <i>xpNode</i>s.
+<p>
+The basic xpNode class interface is:
+<pre>
+class xpNode
+	{
+	public:
+	 xpNode(pfNode *node);
+	 virtual pfNode *pfnode(void);
+	 virtual void parseOption(char *tag,char *value);
+	 virtual void postInit(pfGroup *root,pfList *nodes);
+	 virtual void message(char *msg,xpNode *from);
+	 virtual void reset(void);
+	 virtual void switchOff(void);
+	 virtual int preDraw(pfTraverser *traverser);
+	 virtual int needsPreDraw(void);
+	 virtual int postDraw(pfTraverser *traverser);
+	 virtual int needsPostDraw(void);
+	}
+</pre>
+The <i>pfnode()</i> function returns a pointer to the "Performer version"
+of the object; this is the same pointer which is passed to the xpNode constructor.
+This bit of messiness is needed to get around problems inherent in C++'s
+implementation of multiple inheritance;  it's taken care of by the base xpNode
+class itself, and does not need to be overridden by child classes.
+<p>
+The remaining functions
+form the basic xpNode interface, and should be extended by each child class
+as required.  <i>parseOption()</i> and <i>postInit()</i> are used in
+parsing the scene file and creating the scene graph.   <i>message()</i> is
+used during run-time to send event messages between nodes (e.g. a button
+might send an "on" message to a light node).  <i>reset()</i> should
+restore a node to its initial state; this is intended for such things as
+"cleaning up" an active application before a new user starts through it.
+<i>switchOff()</i> is called when the node is underneath a Switch node which
+is being turned off; it should perform any actions needed to disable the node
+(for example, a Sound node will tell vss to stop playing any samples that it
+has started).
+<p>
+<i>preDraw()</i>, <i>needsPreDraw()</i>, <i>postDraw()</i>, and <i>needsPostDraw()</i>
+provide pre- and post-traversal DRAW stage callbacks of class member functions
+(as opposed to the standard Performer traversal callbacks, which can only be
+ordinary C functions).  They are used like the standard pfNode member functions
+<i>app()</i> and <i>needsApp()</i>.  If a node class has a preDraw which should be called, <i>needsPreDraw()</i>
+must be defined to return TRUE; likewise, <i>needsPostDraw()</i> should return
+TRUE if there is a postDraw to call.
+
+
+<h3> Parsing nodes </h3>
+
+The xpWorld's scene file parsing routine follows this rough outline:
+<ol>
+<li> Read node type name
+<li> Create a node of that type
+<li> Add it to the scene graph, and to the <i>nodeList</i>
+<li> Parse the comma-separated attribute options in the parentheses:
+	<ul>
+	<li> Get the <i>tag</i> string
+	<li> Skip the =
+	<li> Get the <i>value</i> string
+	<li> <i>node->parseOption(tag,value)</i>
+	</ul>
+<li> Repeat 1-4 until end-of-file
+<li> For each xpNode created, <i>node->postInit(sceneRoot,&nodeList)</i>
+</ol>
+Node type names and attribute tags are case-insensitive.
+<p>
+
+A class's <i>parseOption(tag,value)</i> function should check if <i>tag</i>
+is one of the attributes that it knows about.  If so, it gets the value
+of the attribute from <i>value</i>.  If not, it should call its parent
+class's <i>parseOption()</i> function.  The base <i>xpNode::parseOption()</i>
+recognizes one tag - the "name" attribute, so that all nodes can be assigned
+names.  This name is assigned to the Performer node via <i>pfNode::setName()</i>.
+<p>
+The <i>postInit(root,nodes)</i> function is used to do any initialization which
+must wait until all the attributes have been set, or until the entire scene
+has been loaded.  For example, trigger nodes use this function to get pointers
+to nodes to which they will send messages, by searching for nodes with the
+names which were given in their options.
+
+
+<h2> Creating a new xpNode class </h2>
+
+This is a step-by-step description of how to create a new xpNode class, using
+a <i>Slider</i> class as an example.  The Slider will be a DCS which translates
+between two positions, when a "start" message is received.
+<p>
+Slider source code: <a href="Slider.h">Slider.h</a>
+	<a href="Slider.c%2b%2b">Slider.c++</a>
+<p>
+First, copy the files <a href="proto/xpSubClass.h">proto/xpSubClass.h</a>
+and <a href="proto/xpSubClass.c%2b%2b">proto/xpSubClass.c++</a>; these are templates
+for a basic xpNode subclass.  Replace all occurrences (in both files) of the
+name "xpSubClass" by the name of your new class (in this case, "Slider").
+If your class is going to be derived from a Performer class other than <i>xpGroup</i>,
+in this case <i>xpDCS</i>, replace the occurrences of "xpGroup" by the parent
+class name.
+<p>
+Add any class-specific member data and functions.  In the case of Slider,
+we add the positions <i>startPos_</i> and <i>endPos_</i>, the flag <i>active_</i>,
+and the time value <i>startTime_</i>.
+<p>
+For any attributes which will be set in the scene description file, add code
+to parse them to <i>parseOption()</i>.  In Slider, we add the tags "startpos" and
+"endpos":
+<pre>
+	void Slider::parseOption(char *tag,char *val)
+	{
+	 if (!strcasecmp(tag,"startpos"))
+		sscanf(val,"%f%f%f",&startPos[0]_,&startPos[1]_,&startPos[2]_);
+	 else if (!strcasecmp(tag,"endpos"))
+		sscanf(val,"%f%f%f",&endPos[0]_,&endPos[1]_,&endPos[2]_);
+	 else
+		xpDCS::parseOption(tag,val);
+	}
+</pre>
+<i>parseOption()</i> should always call the parent class's <i>parseOption()</i> if
+it does not recognize a given tag.
+<p>
+
+If any post-parsing initialization is required, add it to <i>postInit()</i>.
+In Slider, we set the node's translation to put it at the starting position.
+<pre>
+	void Slider::postInit(pfGroup *root,pfList *nodeList)
+	{
+	 setTrans(startPos_[0],startPos_[1],startPos_[2]);
+	 xpDCS::postInit(root,nodeList);
+	}
+</pre>
+<p>
+
+If the node expects to receive and respond to any messages, add this code
+to <i>message()</i>.  Slider accepts one message - "start"; any other messages
+are passed to the parent class for handling:
+<pre>
+	void Slider::message(char *msgstring,xpNode *from)
+	{
+	 if (!strcasecmp(msgstring,"start"))
+		start();
+	 else
+		xpDCS::message(msgstring,from);
+	}
+</pre>
+<p>
+
+The <i>reset()</i> function restores the initial state.  In the Slider class,
+this consists of just turning off the <i>active_</i> flag; the position does
+not need to be reset by Slider, as that is handled by the xpDCS class's reset
+function - it loads the DCS with the matrix it had after <i>postInit()</i>.
+<pre>
+	void Slider::reset(void)
+	{
+	 active_ = 0;
+	 xpDCS::reset();
+	}
+</pre>
+<p>
+
+The <i>app()</i> and <i>needsApp()</i> functions are used as in any other
+subclass of a Performer class, to add actions which should happen on each
+frame; in this case, it will automatically update the DCS, when it is active:
+<pre>
+	int Slider::app(pfTraverser *trav)
+	{
+	 if (active_)
+		{
+		float dt = pfGetTime() - startTime_;
+		if (dt > 1.0f)
+			{
+			active_ = 0;
+			setTrans(endPos_[0],endPos_[1],endPos_[2]);
+			}
+		else
+			{
+			pfVec3 pos = startPos_ + (endPos_ - startPos_) * dt;
+			setTrans(pos[0],pos[1],pos[2]);
+			}
+		}
+	 return xpDCS::app(trav);
+	}
+</pre>
+<p>
+
+Once the new node class is ready, it can be added to the XP application by
+modifying <a href="xpWorld.c%2b%2b">xpWorld.c++</a>.  The header for the class
+should be included at the top, <i>xpWorld::init()</i> should be modified to
+call the node class's <i>init()</i> function, and <i>xpWorld::createNode()</i>
+should be modified to create an instance of the class when its name is
+encountered.
+Finally, modify the <a href="Makefile">Makefile</a>, adding the new class's object
+file to the XPCLASSES list, and do a "make depend".
+
+
+<p><hr>
+<h2> Existing xpNode classes </h2>
+
+
+<h3> Group </h3>
+C++ class name: <i>xpGroup</i> ; parent classes: <i>pfGroup, xpNode</i>
+<br>Scene file name: <i>group</i>
+<p>
+A generic grouping node.  This is primarily useful as a
+parent class for new node types.
+<p>
+<i>xpGroup</i> has no special attributes, messages, or functions.
+
+
+<h3> Light </h3>
+C++ class name: <i>xpLight</i> ; parent classes: <i>pfLightSource, xpNode</i>
+<br>Scene file name: <i>light</i>
+<p>
+
+A point light source; subclass of pfLightSource.
+<p>
+Scene file attributes:
+<ul>
+<li><b>pos</b> - position; the value is the X/Y/Z/W position of the light (W is optional)
+	- e.g. <i>pos="1 0 .5"</i>.
+	If W is 0 (the default), the light source is infinite; otherwise, it is local.
+	The default position is (0,0,1,0).
+<li><b>color</b> - color; the value is the R/G/B color of the light - e.g.
+	<i>color="1 1 0"</i> for a yellow light.  The default color is (1,1,1).
+</ul>
+<p>
+Messages:
+<ul>
+<li><b>on</b> - turns the light on
+<li><b>off</b> - turns the light off
+<li><b>toggle</b> - toggles the light between on and off
+</ul>
+
+
+<h3> Object </h3>
+C++ class name: <i>xpObject</i> ; parent class: <i>xpGroup</i>
+<br>Scene file name: <i>object</i>
+<p>
+
+A model (or models);  generally, all models used in an application should be loaded
+via Object nodes (or subclasses of Object).
+<p>
+Scene file attributes:
+<ul>
+<li><b>file</b> - model file to load; the value is the name of the file - e.g.
+	<i>file=house.pfb</i>.
+<li><b>wall</b> - wall flag for collision detection; a value of 1 indicates that the
+	object is treated as a wall; a value of 0 indicates it is not a wall (i.e.
+	the user can move through it).  The default value is 0.
+<li><b>floor</b> - floor flag for walking navigation; a value of 1 indicates that the
+	object can be walked on; 0 indicates it cannot.  The default value is 0.
+<li><b>grab</b> - grabbable flag; a value of 1 indicates that the object can be
+	picked up by the user (using the middle wand button).  The default value is 0.
+<li><b>draw</b> - drawable flag; a value of 1 indicates that the object should be
+	drawn, 0 that it should not.  The default value is 1.
+<li><b>transparent</b> - transparency flag; a value of 1 indicates that the object
+	uses transparent colors, materials, or textures, and that the appropriate
+	Performer flags should be set.  The default value is 0.
+<li><b>wireframe</b> - wireframe flag; a value of 1 indicates that the object should
+	be drawn in wireframe mode (via <i>pfEnable(PFEN_WIREFRAME)</i>).  The
+	default value is 0.
+<li><b>cache</b> - use object caching flag; a value of 1 indicates that the cache of
+	previously loaded models should be checked when loading this model; 0 indicates
+	that a new, uncached copy should be loaded.  The default value is 1.
+	For this flag to take effect, it must appear before the <b>file</b> option
+	in the attribute list.  Uncached models are useful when placed under nodes
+	which modify attributes (such as color or transparency) of their children -
+	caching could cause unrelated instances of the model to be affected.
+</ul>
+
+
+<h3> Sound </h3>
+C++ class name: <i>xpSound</i> ; parent classes: <i>dpfLocalSound, xpNode</i>
+<br>Scene file name: <i>sound</i>
+<p>
+
+A positional sound source.  This node will play AIFF sound samples (using vss);
+the dpfLocalSound class automatically updates the sample's amplitude based on
+the distance from the user to the sound.
+<p>
+Scene file attributes:
+<ul>
+<li><b>file</b> - sound file to play; the value is the name of the file, followed by
+	the length of the sample in seconds - e.g. <i>file="boing.aiff,2.5"</i>
+<li><b>sphere</b> - spherical volume covered by the sound; the value is the center of
+	the sphere and its radius - e.g. <i>sphere="0 0 0  2"</i>.  By default the
+	sound is a point source at the origin.  The sound's volume defines a region
+	within which the sound plays at full amplitude; as the user moves away from
+	this region, the amplitude drops to zero.
+<li><b>box</b> - box volume covered by the sound; the value is the minimum X/Y/Z and
+	maximum X/Y/Z corner coordinates - e.g. <i>box="-1 -1 0  4 4 2"</i>.
+	A sound's volume can be either a box or a sphere, but not both.
+<li><b>maxdistance</b> - maximum distance used in computing the amplitude; the value
+	is the distance (from the sound's box or sphere) at which the amplitude will
+	fall to zero.  If <b>maxdistance</b> is set to -1, the sound will always be
+	played at full amplitude - its volume is effectively infinite.
+	The default value is 10.
+<li><b>amplitude</b> - maximum amplitude of the sound; the value is a floating point
+	value in the range 0 to 1.  The default is 1.
+<li><b>loop</b> - looping flag; if the value is 1, the sound will loop continuously
+	once it is started (until a "stop" message is received).
+</ul>
+<p>
+Messages:
+<ul>
+<li><b>play</b> - starts playing the sound
+<li><b>stop</b> - stops the sound
+</ul>
+
+
+<h3> Switch </h3>
+C++ class name: <i>xpSwitch</i> ; parent classes: <i>pfSwitch, xpNode</i>
+<br>Scene file name: <i>switch</i>
+<p>
+
+A basic switch node, for turning parts of the scene graph on and off.
+<p>
+Scene file attributes:
+<ul>
+<li><b>initval</b> - initial value of the switch; the value can be "on" or "off".
+	The default is "on".
+</ul>
+<p>
+Messages:
+<ul>
+<li><b>on</b> - turns the switch on
+<li><b>off</b> - turns the switch off
+<li><b>toggle</b> - toggles the switch between off and on
+</ul>
+
+
+<h3> Transform </h3>
+C++ class name: <i>xpTransform</i> ; parent classes: <i>pfDCS, xpNode</i>
+<br>Scene file name: <i>transform</i>
+<p>
+
+A static transformation, equivalent to a pfSCS (the parent class is pfDCS because
+of limitations in creating SCSs).
+<p>
+Scene file attributes:
+<ul>
+<li><b>translate</b> - translation; the value is the X/Y/Z translation - e.g.
+	<i>translate="100 -20 7"</i>.
+<li><b>rotate</b> - rotation; the value is the Euler-angle rotation (X/Y/Z) - e.g.
+	<i>rotate="45 0 0"</i> to rotate 45 degrees around X.
+<li><b>scale</b> - uniform scale; the value is a single scale factor - e.g. <i>scale=2.5</i>.
+</ul>
+
+
+<h3> Trigger </h3>
+C++ class name: <i>xpTrigger</i> ; parent class: <i>xpGroup</i>
+<p>
+
+Abstract parent class for various trigger classes.
+This class maintains a volume which the trigger occupies, and a list of
+event-messages which the trigger may send.  The derived classes handle
+interpreting the names of events, and determining when the different events
+occur.
+<p>
+Trigger event-messages are specified in the scene file in the form:
+<i>"nodename,message,delay"</i>, where the <i>delay</i> is optional.
+The message string <i>message</i> is sent to the scene node named <i>nodename</i>
+when the corresponding event occurs; any number of messages may be associated
+with a given event.  If <i>delay</i> is given, the trigger waits <i>delay</i>
+seconds from when an event occurs until it actually sends the message.
+<p>
+Scene file attributes:
+<ul>
+<li><b>sphere</b> - spherical volume covered by the trigger; the value is the
+	center of the sphere and its radius - e.g. <i>sphere="0 3 0  1"</i> for a
+	1 foot radius sphere centered at (0,3,0).
+<li><b>box</b> - rectangular volume covered by the trigger; the value is the minimum X/Y/Z
+	and maximum X/Y/Z corner coordinates - e.g. <i>box="-2 -2 0  2 2 10"</i>.
+	A trigger's volume can be either a box or a sphere, but not both.
+</ul>
+<p>
+Messages:
+<ul>
+<li><b>enable</b> - enables the trigger, allowing it to detect events and generate messages.
+	A trigger is enabled by default.
+<li><b>disable</b> - disables the trigger.  The trigger will no longer send messages until
+	it is re-enabled.  Any delayed messages which are queued up will be discarded.
+</ul>
+<p>
+Note: if <a href="#DEBUGMODE">debug mode</a> is enabled, a trigger will draw a wireframe sphere or
+	box showing the outline of its volume.  The trigger subclasses generally change the
+	outline's color to red when the head or wand (depending on the class) is inside the
+	volume, and white otherwise.  The outline will be blue if the trigger is disabled.
+	In debug mode, triggers will also print messages indicating when any events occur,
+	and when messages are sent.
+
+
+<h3> UserTrigger </h3>
+C++ class name: <i>xpUserTrigger</i> ; parent class: <i>xpTrigger</i>
+<br>Scene file name: <i>usertrigger</i>
+<p>
+
+A trigger which generates events based on the user's head position.
+Events can occur when the user enters or exits the trigger volume.
+<p>
+Scene file attributes:
+<ul>
+<li><b>entermessage</b> - message to send when the user enters the trigger volume;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>exitmessage</b> - message to send when the user exits the trigger volume;
+	the value is an event-message as described above, under <i>Trigger</i>.
+</ul>
+
+
+<h3> WandTrigger </h3>
+C++ class name: <i>xpWandTrigger</i> ; parent class: <i>xpTrigger</i>
+<br>Scene file name: <i>wandtrigger</i>
+<p>
+
+A trigger which generates events based on the wand position and buttons.
+Events can occur when the wand enters or exits the trigger volume, or when
+a button is pressed while the wand is inside the volume.
+<p>
+Scene file attributes:
+<ul>
+<li><b>entermessage</b> - message to send when the wand enters the trigger volume;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>exitmessage</b> - message to send when the wand exits the trigger volume;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>button1message</b> - message to send when button 1 is pressed while the wand
+	is inside the trigger volume;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>button2message</b> - message to send when button 2 is pressed while the wand
+	is inside the trigger volume;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>button3message</b> - message to send when button 3 is pressed while the wand
+	is inside the trigger volume;
+	the value is an event-message as described above, under <i>Trigger</i>.
+</ul>
+
+
+<h3> PointatTrigger </h3>
+C++ class name: <i>xpPointatTrigger</i> ; parent class: <i>xpTrigger</i>
+<br>Scene file name: <i>pointattrigger</i>
+<p>
+
+A trigger which generates events based on pointing the wand at objects which are
+children of the trigger.
+Events can occur when the wand points at or away from the objects, or when a button
+is pressed while pointing at the objects.
+A PointatTrigger does not use the sphere or box volume of the <i>Trigger</i> class;
+it instead tests for intersection of a ray from the wand with the subgraph under
+the trigger.
+<p>
+Scene file attributes:
+<ul>
+<li><b>distance</b> - maximum distance from the wand to the trigger objects when testing
+	for events; this is the length of the ray which will be intersected with the subgraph.
+<li><b>startmessage</b> - message to send when the wand first points at the trigger objects;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>stopmessage</b> - message to send when the wand points away from the trigger objects;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>button1message</b> - message to send when button 1 is pressed while the wand
+	is pointing at the trigger objects;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>button2message</b> - message to send when button 1 is pressed while the wand
+	is pointing at the trigger objects;
+	the value is an event-message as described above, under <i>Trigger</i>.
+<li><b>button3message</b> - message to send when button 1 is pressed while the wand
+	is pointing at the trigger objects;
+	the value is an event-message as described above, under <i>Trigger</i>.
+</ul>
+
+
+
+<p><hr>
+<a name="NAVIGATOR">
+<h2> Navigator </h2>
+
+Navigation is handled by an xpNavigator node at the top of the scene graph.
+This node is created by xpWorld, and is a child of the root xpWorld node; the
+graph created from the scene file that is read in is placed under the navigator.
+The navigator is a group, not a DCS - the navigation transformation is loaded
+into the Performer channels' view matrices; this means that the matrix
+returned by a node's pfTraverser (in the APP and DRAW callbacks) defines a
+transformation between local and navigated (world) coordinates, rather than
+tracker coordinates.
+<p>
+
+The navigator includes features for path following, collision detection,
+terrain following, and teleporting.  It can be in one of two main modes -
+following a predefined path (an xpPath), or under user control.  When under
+user control, terrain following and collision detection can be used; by
+default, both are on.  These features, as well as the speed of user-controlled
+movement, can be controlled from the <a href="#SCRIPT">Script</a>.
+
+<p>
+<h3> Keyboard controls </h3>
+The navigator has the following keyboard controls:
+<ul>
+<li> <b>C</b> - toggles collision detection on or off
+<li> <b>F</b> - toggles flying on or off; when flying, terrain following is not used
+<li> <b>N</b> - prints the current navigation data (position and heading of the CAVE)
+</ul>
+
+
+<p><hr>
+<a name="DEBUGMODE">
+<h2> Debug mode </h2>
+
+The XP classes all have access to a global flag variable <i>xpDebug</i>.  The generic
+main program sets <i>xpDebug</i> to true if the environment variable XPDEBUG is
+defined (i.e. <i>setenv XPDEBUG</i> before running the program).
+When debug mode is enabled, some of the classes print additional information
+during run time, such as when significant events occur.
+
+
+</body>
+</html>
